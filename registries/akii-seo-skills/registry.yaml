@@ -1,0 +1,38 @@
+schema_version: "1"
+id: akii-seo-skills
+name: "Akii SEO & AI Search Optimizer"
+enabled: true
+priority: 100
+adapter:
+  type: skill_pack
+  app:
+    id: akii-seo-skills
+    version: "3.0.4"
+    name: "Akii SEO & AI Search Optimizer"
+    description: "Audit pages for SEO. Plan content, fix broken links, and prepare structured data."
+    author:
+      name: Akii Technologies
+      email: ""
+    homepage: https://akii.com/
+    repository: https://github.com/akii-technologies-ltd/akii-seo-ai-search-optimizer
+    license: MIT
+    category: developer-tools
+    tags: [seo, ai-search, technical-seo]
+  skills:
+    - skills/ai-visibility
+    - skills/broken-links
+    - skills/competitor-intel
+    - skills/content-brief
+    - skills/content-strategy
+    - skills/content-translation
+    - skills/internal-linking
+    - skills/keyword-clustering
+    - skills/llms-txt
+    - skills/optimize-page
+    - skills/schema-markup
+    - skills/seo-audit
+source:
+  type: git
+  url: https://github.com/akii-technologies-ltd/akii-seo-ai-search-optimizer.git
+  revision: 1b58d4f1cd9795460d896c2e57666dd4bbf2a5e8
+  tracking_ref: main
