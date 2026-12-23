@@ -50,5 +50,5 @@ adapter:
 source:
   type: git
   url: https://github.com/obra/superpowers.git
-  revision: bb92a77741419a4ab5f06e711a283343f1ada0c3
+  revision: 522986dabe61efd8bee711a6ffe30df679cf6195
   tracking_ref: main
