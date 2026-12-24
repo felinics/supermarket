@@ -63,5 +63,5 @@ adapter:
 source:
   type: git
   url: https://github.com/mattpocock/skills.git
-  revision: 49dd158d1076134a641b33efb035946536778336
+  revision: 688f28b1fffc493a91d0d92f4a41ec1a8a853194
   tracking_ref: main
