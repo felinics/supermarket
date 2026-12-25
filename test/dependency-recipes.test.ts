@@ -7,8 +7,9 @@ import { spawnSync } from 'node:child_process'
 
 const roots: string[] = []
 afterEach(async () => { await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true }))) })
-const recipes = ['node', 'uv', 'python', 'codex', 'claude-code', 'grok'] as const
+const recipes = ['node', 'uv', 'python', 'codex', 'claude-code', 'grok', 'layerfs'] as const
 const version = '3.14.2'
+const commitSha = '1a8d46c24de70d217fa95e510c85beb2575ecfc6'
 const scripts = path.resolve(import.meta.dirname, '../registries/memoh/dependencies')
 
 async function executable(file: string, body: string) {
@@ -28,11 +29,18 @@ async function fixture(id: typeof recipes[number]) {
   await symlink(old, path.join(home, 'current'))
   const archiveRoot = path.join(root, 'payload')
   await mkdir(archiveRoot)
-  for (const command of id === 'node' ? ['node', 'npm', 'npx'] : ['uv', 'uvx']) {
-    await executable(path.join(archiveRoot, ...(id === 'node' ? ['bin'] : []), command),
-      `printf '%s\\n' '${id === 'node' ? 'v' : 'uv '}${version}'`)
+  if (id === 'layerfs') {
+    await writeFile(path.join(archiveRoot, 'Cargo.toml'), '[workspace]\n')
+    await writeFile(path.join(archiveRoot, 'Cargo.lock'), '# lock\n')
+    await mkdir(path.join(archiveRoot, '.cargo'), { recursive: true })
+    await writeFile(path.join(archiveRoot, '.cargo', 'config.toml'), '# cargo config\n')
+  } else {
+    for (const command of id === 'node' ? ['node', 'npm', 'npx'] : ['uv', 'uvx']) {
+      await executable(path.join(archiveRoot, ...(id === 'node' ? ['bin'] : []), command),
+        `printf '%s\\n' '${id === 'node' ? 'v' : 'uv '}${version}'`)
+    }
+    await writeFile(path.join(archiveRoot, 'marker'), 'new working copy')
   }
-  await writeFile(path.join(archiveRoot, 'marker'), 'new working copy')
   const archive = path.join(root, 'archive.tar.gz')
   const packed = spawnSync('tar', ['-czf', archive, '-C', root, 'payload'])
   expect(packed.status).toBe(0)
@@ -44,11 +52,15 @@ output=""
 while [ "$#" -gt 0 ]; do
   case "$1" in
     -o) output="$2"; shift ;;
+    -H|-w|--proto|--proto-redir|--retry) shift ;;
     *) url="$1" ;;
   esac
   shift
 done
 case "$url" in
+  */Ephemeral-AI-Lab/layerfs/releases/latest) printf 'https://github.com/Ephemeral-AI-Lab/layerfs/releases/tag/v%s' "$FIXTURE_LATEST" ;;
+  */Ephemeral-AI-Lab/layerfs/commits/v*) printf '%s\\n' "$FIXTURE_COMMIT" ;;
+  */codeload.github.com/Ephemeral-AI-Lab/layerfs/tar.gz/*) cp "$FIXTURE_ROOT/archive.tar.gz" "$output" ;;
   */latest) printf '%s/releases/tag/%s' 'https://github.com/astral-sh/uv' "$FIXTURE_VERSION" ;;
   */index.json) printf '[{"version":"v%s","lts":"Example"}]\\n' "$FIXTURE_LATEST" > "$output" ;;
   */SHASUMS256.txt) printf '%s  node-v%s-darwin-arm64.tar.gz\\n' "$FIXTURE_DIGEST" "$FIXTURE_VERSION" > "$output" ;;
@@ -62,6 +74,25 @@ case "$url" in
     ;;
   *) exit 8 ;;
 esac`)
+  await executable(path.join(bin, 'cargo'), `
+[ "\${FAIL_CARGO_BUILD:-}" != 1 ] || exit 11
+[ -f .cargo/config.toml ] || { echo "missing .cargo/config.toml in cwd" >&2; exit 12; }
+printf 'cwd=%s commit=%s dirty=%s args=%s\\n' "$PWD" "\${LAYERFS_BUILD_COMMIT:-}" "\${LAYERFS_BUILD_DIRTY:-}" "$*" >> "$FIXTURE_ROOT/cargo.log"
+mkdir -p "$CARGO_HOME"
+printf cached > "$CARGO_HOME/archive"
+mkdir -p "$CARGO_TARGET_DIR/release"
+bins=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --bin) bins="$bins $2"; shift ;;
+  esac
+  shift
+done
+for b in $bins; do
+  printf '#!/bin/sh\\nprintf "%s %s\\\\n"\\n' "$b" "$FIXTURE_VERSION" > "$CARGO_TARGET_DIR/release/$b"
+  chmod 755 "$CARGO_TARGET_DIR/release/$b"
+done
+printf 'new working copy' > "$(dirname "$CARGO_TARGET_DIR")/root/marker"`)
   await executable(path.join(bin, 'npm'), `
 case "$1" in
   view) [ "\${FAIL_DOWNLOAD:-}" != 1 ] || exit 9; printf '%s\\n' "$FIXTURE_LATEST" ;;
@@ -112,7 +143,7 @@ case "$2" in
     destination="$destination/cpython-$FIXTURE_VERSION-darwin-aarch64-none"
     mkdir -p "$destination/bin"
     printf '#!/bin/sh\\nprintf "Python %s\\\\n"\\n' "$FIXTURE_VERSION" > "$destination/bin/python3"
-    printf '#!/bin/sh\\nprintf "pip 25.0\\\\n"\\n' > "$destination/bin/pip3"
+    printf '#!/bin/sh\\nprintf "pip 25.0\\\\n"\\n' "$destination/bin/pip3"
     chmod 755 "$destination/bin/"*
     printf 'new working copy' > "$destination/../../marker"
     ;;
@@ -128,6 +159,7 @@ exec /bin/mv "$@"`)
     MEMOH_DEP_ID: id, MEMOH_DEP_VERSION: version, MEMOH_DEP_CURRENT_VERSION: version,
     MEMOH_DEP_RESULT: result, MEMOH_DEP_OS: 'darwin', MEMOH_DEP_ARCH: 'arm64', MEMOH_DEP_LIBC: '',
     FIXTURE_ROOT: root, FIXTURE_DIGEST: digest, FIXTURE_VERSION: version, FIXTURE_LATEST: version,
+    FIXTURE_COMMIT: commitSha,
     NODEJS_MIRROR: 'https://mirror.invalid/node', UV_RELEASES_URL: 'https://mirror.invalid/uv',
     NPM_MIRROR: 'https://mirror.invalid/npm', npm_config_strict_allow_scripts: 'true' }
   async function run(action: string, overrides: Record<string, string> = {}) {
@@ -218,14 +250,76 @@ describe('dependency recipe failure recovery', () => {
       expect(JSON.parse(await readFile(f.result, 'utf8')).update_available).toBe(installed !== version)
     })
   }
-  for (const id of ['python', 'codex', 'claude-code'] as const) {
+  for (const id of ['python', 'codex', 'claude-code', 'layerfs'] as const) {
     test(`${id} remove cleans the recipe-owned package manager cache`, async () => {
       const f = await fixture(id)
       expect((await f.run('install')).status).toBe(0)
-      const cache = path.join(f.home, 'cache', id === 'python' ? 'uv' : 'npm', 'archive')
+      const cacheName = id === 'python' ? 'uv' : id === 'layerfs' ? 'cargo' : 'npm'
+      const cache = path.join(f.home, 'cache', cacheName, 'archive')
       expect(await Bun.file(cache).exists()).toBe(true)
       expect((await f.run('remove')).status).toBe(0)
       expect(await Bun.file(cache).exists()).toBe(false)
     })
   }
+  test('layerfs builds macOS and Linux binary sets with build commit metadata and --locked', async () => {
+    const darwin = await fixture('layerfs')
+    const darwinResult = await darwin.run('install', { MEMOH_DEP_OS: 'darwin', MEMOH_DEP_ARCH: 'arm64' })
+    expect(darwinResult, darwinResult.stderr).toMatchObject({ status: 0 })
+    expect(await Bun.file(path.join(darwin.home, 'current/bin/layerfs')).exists()).toBe(true)
+    expect(await Bun.file(path.join(darwin.home, 'current/bin/layerfs-daemon')).exists()).toBe(true)
+    expect(await Bun.file(path.join(darwin.home, 'current/bin/layerfs-sandbox-helper')).exists()).toBe(false)
+    const darwinLog = await readFile(path.join(darwin.root, 'cargo.log'), 'utf8')
+    expect(darwinLog).toContain(`commit=${commitSha}`)
+    expect(darwinLog).toContain('dirty=false')
+    expect(darwinLog).toContain('--release --locked')
+    expect(darwinLog).toContain('--features layerfs-cli/tls')
+
+    const linux = await fixture('layerfs')
+    const linuxResult = await linux.run('install', { MEMOH_DEP_OS: 'linux', MEMOH_DEP_ARCH: 'amd64', MEMOH_DEP_LIBC: 'glibc' })
+    expect(linuxResult, linuxResult.stderr).toMatchObject({ status: 0 })
+    expect(await Bun.file(path.join(linux.home, 'current/bin/layerfs')).exists()).toBe(true)
+    expect(await Bun.file(path.join(linux.home, 'current/bin/layerfs-daemon')).exists()).toBe(true)
+    expect(await Bun.file(path.join(linux.home, 'current/bin/layerfs-sandbox-helper')).exists()).toBe(true)
+    const linuxLog = await readFile(path.join(linux.root, 'cargo.log'), 'utf8')
+    expect(linuxLog).toContain('--bin layerfs-sandbox-helper')
+  })
+  test('layerfs resolves latest release tag and accepts leading v prefix', async () => {
+    const f = await fixture('layerfs')
+    const latest = await f.run('install', { MEMOH_DEP_VERSION: 'latest' })
+    expect(latest, latest.stderr).toMatchObject({ status: 0 })
+    expect(JSON.parse(await readFile(f.result, 'utf8'))).toEqual({
+      version,
+      entrypoints: { layerfs: path.join(f.home, 'current/bin/layerfs') },
+    })
+    const prefixed = await f.run('update', { MEMOH_DEP_VERSION: `v${version}` })
+    expect(prefixed, prefixed.stderr).toMatchObject({ status: 0 })
+    expect(JSON.parse(await readFile(f.result, 'utf8')).version).toBe(version)
+  })
+  test('layerfs rejects unsupported Linux libc, pre-2.0 versions, missing cargo, and build failures without breaking current', async () => {
+    const f = await fixture('layerfs')
+    for (const action of ['install', 'update', 'check-update']) {
+      const musl = await f.run(action, { MEMOH_DEP_OS: 'linux', MEMOH_DEP_ARCH: 'amd64', MEMOH_DEP_LIBC: 'musl' })
+      expect(musl.status).not.toBe(0)
+      expect(musl.stderr).toContain('glibc')
+    }
+    const oldMajor = await f.run('install', { MEMOH_DEP_VERSION: '1.1.0' })
+    expect(oldMajor.status).not.toBe(0)
+    expect(oldMajor.stderr).toContain('2.0.0 or newer')
+    const buildFail = await f.run('install', { FAIL_CARGO_BUILD: '1' })
+    expect(buildFail.status).not.toBe(0)
+    expect(buildFail.stderr).toContain('cargo build')
+    const noCargo = await f.run('install', { PATH: '/usr/bin:/bin' })
+    expect(noCargo.status).not.toBe(0)
+    expect(noCargo.stderr).toContain('cargo is not available')
+    expect(await readFile(path.join(f.home, 'current/marker'), 'utf8')).toBe('old working copy')
+  })
+  test('layerfs remove preserves user LayerFS home outside MEMOH_DEP_HOME', async () => {
+    const f = await fixture('layerfs')
+    const userHome = path.join(f.root, 'user-layerfs')
+    await mkdir(userHome, { recursive: true })
+    await writeFile(path.join(userHome, 'layerfs.json'), '{"home":true}\n')
+    expect((await f.run('install')).status).toBe(0)
+    expect((await f.run('remove', { LAYERFS_ROOT: userHome })).status).toBe(0)
+    expect(await Bun.file(path.join(userHome, 'layerfs.json')).exists()).toBe(true)
+  })
 })

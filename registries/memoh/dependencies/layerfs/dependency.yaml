@@ -1,0 +1,53 @@
+schema_version: "1"
+# LayerFS 2.0 is released as source-only GitHub tags (no prebuilt 2.0 binaries
+# are published yet). The scripts resolve the requested GitHub release tag and
+# its commit SHA over HTTPS, download the commit tarball from GitHub, and build
+# the release binaries with Cargo (`--locked --features layerfs-cli/tls`).
+#
+# Both `layerfs` and `layerfs-daemon` (plus `layerfs-sandbox-helper` on Linux)
+# are placed directly under `versions/<version>/bin/` without shell wrappers:
+# `layerfs` canonicalizes its own executable path to locate sibling binaries
+# and any sealed Linux bundle placed beside `bin/`.
+id: layerfs
+name: LayerFS
+category: tool
+icon: icon.svg
+description: Ephemeral copy-on-write workspaces with durable shared history for coding agents.
+
+source: managed
+requires:
+  - rust
+  - native-build-tools
+provides:
+  - layerfs
+
+# Linux builds link against glibc and OpenSSL (libssl-dev); macOS builds link
+# against Security.framework and Xcode Command Line Tools.
+platforms:
+  - { os: linux, arch: [amd64, arm64], libc: glibc }
+  - { os: darwin, arch: [arm64] }
+
+# No version.pin: like every managed dependency the newest stable GitHub release
+# installs by default, a specific version can be requested, check_update compares
+# against GitHub releases, and rollback returns to the previous version.
+
+timeouts:
+  install: 3600
+  update: 3600
+  remove: 300
+  check_update: 60
+  version: 30
+
+scripts:
+  install: install.sh
+  update: update.sh
+  remove: remove.sh
+  check_update: check-update.sh
+
+translations:
+  en:
+    description: "Ephemeral copy-on-write workspaces with durable shared history for coding agents."
+  zh:
+    description: "面向编程智能体的写时复制临时工作区与持久化共享历史文件系统。"
+  ja:
+    description: "コーディングエージェント向けのコピーオンライト一時作業環境と永続的な共有履歴ファイルシステム。"

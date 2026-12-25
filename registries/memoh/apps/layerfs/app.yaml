@@ -1,0 +1,26 @@
+schema_version: "2"
+id: layerfs
+version: 2.0.0
+name: LayerFS
+description: Ephemeral copy-on-write workspaces with durable shared history for coding agents.
+author:
+  name: Ephemeral AI Lab
+homepage: https://layerfs.ai/
+repository: https://github.com/Ephemeral-AI-Lab/layerfs
+license: MIT
+icon: icon.svg
+category: developer-tools
+tags:
+  - layerfs
+  - filesystem
+  - workspace
+  - sandbox
+  - version-control
+  - developer_tools
+translations:
+  zh:
+    description: 面向编程智能体的写时复制临时工作区与持久化共享历史文件系统，支持并行分支、沙箱构建测试与去重检查点。
+  ja:
+    description: コーディングエージェント向けのコピーオンライト一時作業環境と永続的な共有履歴ファイルシステム。並列ブランチ、サンドボックス実行、重複排除チェックポイントに対応します。
+dependencies:
+  - layerfs
