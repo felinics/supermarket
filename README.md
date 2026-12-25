@@ -260,7 +260,7 @@ Built with [Nitro](https://nitro.build) and [Cloudflare Workers](https://workers
 ## Workspace dependencies
 
 The official `memoh` registry also publishes workspace dependency definitions for
-Codex, Claude Code, Grok Build, Node.js, Python and uv. Recipes live under
+Codex, Claude Code, Grok Build, LayerFS, Node.js, Python and uv. Recipes live under
 `registries/memoh/dependencies/<id>/`: `dependency.yaml`, referenced POSIX sh
 scripts, and an optional icon. The manifest includes platform support, commands,
 prerequisites, timeouts and English/Chinese/Japanese display metadata.
@@ -307,11 +307,14 @@ sufficient. npm uses `NPM_MIRROR`, and Python uses uv's
 `UV_PYTHON_INSTALL_MIRROR`.
 
 npm lifecycle scripts are disabled, including when npm's strict script policy
-is enabled. The Claude Code recipe links its platform binary itself. npm and
-uv download caches created by these recipes stay under the dependency home
-and are removed with the overlay; pre-existing shared user caches are retained.
-Stable Python requests such as `3.15` never select alpha, beta or release
-candidate builds; request an exact prerelease explicitly if it is required.
+is enabled. The Claude Code recipe links its platform binary itself. LayerFS
+builds from its GitHub release commit over HTTPS with Cargo (`--locked
+--features layerfs-cli/tls`) and requires the Rust and native build tools
+dependencies (plus OpenSSL headers on Linux). npm, uv and Cargo download caches
+created by these recipes stay under the dependency home and are removed with the
+overlay; pre-existing shared user caches are retained. Stable Python requests
+such as `3.15` never select alpha, beta or release candidate builds; request an
+exact prerelease explicitly if it is required.
 
 Conda recipes choose the newest numeric stable release with a `main`-label
 package for the target platform (`linux-64`, `linux-aarch64`, or `osx-arm64`),
